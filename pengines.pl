@@ -69,7 +69,6 @@ from Prolog or JavaScript.
 */
 
 :- autoload(library(aggregate),[aggregate_all/3]).
-:- autoload(library(socket), [ip_class/2, ip_name/2]).
 :- autoload(library(apply),[maplist/2,partition/4,exclude/3,maplist/3]).
 :- autoload(library(broadcast),[broadcast/1]).
 :- autoload(library(charsio),[open_chars_stream/2]).
@@ -2421,10 +2420,7 @@ http_pengine_create(_Request, Application, Format, _Dict) :-
 %   a limit is exceeded.
 %
 %   The session is only used if library(http/http_session) is loaded.
-%   The IP address is the address of  the  connected peer, unless this
-%   is not a global address (see ip_class/2), i.e., the server is
-%   behind a proxy on the local host or network.  In that case the
-%   address provided by the proxy is used (see http_peer/2).
+%   The IP address is determined using http_peer/2.
 
 :- dynamic
     pengine_client/3.                   % Pengine, Application, Client
@@ -2459,23 +2455,7 @@ client(_Request, session(Session)) :-
     current_predicate(http_session:http_in_session/1),
     http_session:http_in_session(Session).
 client(Request, peer(Peer)) :-
-    client_peer(Request, Peer).
-
-client_peer(Request, Peer) :-
-    memberchk(peer(Peer0), Request),
-    peer_ip(Peer0, IP),
-    (   ip_class(IP, global)
-    ->  ip_name(IP, Peer)
-    ;   http_peer(Request, Peer)
-    ),
-    !.
-
-peer_ip(ip(A,B,C,D), ip(A,B,C,D)) :- !.
-peer_ip(ip(A,B,C,D,E,F,G,H), ip(A,B,C,D,E,F,G,H)) :- !.
-peer_ip(Peer, IP) :-
-    compound(Peer),
-    arg(1, Peer, IP0),
-    peer_ip(IP0, IP).
+    http_peer(Request, Peer).
 
 unregister_client(Pengine) :-
     retractall(pengine_client(Pengine, _, _)).
