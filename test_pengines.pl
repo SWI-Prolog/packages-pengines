@@ -476,7 +476,7 @@ collect_state(Template, Goal, State, Options) :-
     dict_create(State, state,
                 [ results([]),
                   replies(0),
-                  options(_{ask:AskOptions, next:NextOptions})
+                  options(#{ask:AskOptions, next:NextOptions})
                 | StateOptions
                 ]),
     pengine_event_loop(collect_handler(Template, Goal, State), []).

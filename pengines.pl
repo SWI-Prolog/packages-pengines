@@ -1838,7 +1838,7 @@ options_to_dict(Options, Dict) :-
             ask_template_to_strings(Ask, Template, AskString, TemplateString),
             [ AskString-TemplateString ]),
     options_to_dict(Options2, Dict0),
-    Dict = Dict0.put(_{ask:AskString,template:TemplateString}).
+    Dict = Dict0.put(#{ask:AskString,template:TemplateString}).
 options_to_dict(Options, Dict) :-
     maplist(prolog_option, Options, Options1),
     dict_create(Dict, _, Options1).
@@ -3218,7 +3218,7 @@ add_error_code(error(existence_error(Type, Obj), _), Error0, Error) :-
     atom(Type),
     !,
     to_atomic(Obj, Value),
-    Error = Error0.put(_{code:existence_error, arg1:Type, arg2:Value}).
+    Error = Error0.put(#{code:existence_error, arg1:Type, arg2:Value}).
 add_error_code(error(Formal, _), Error0, Error) :-
     callable(Formal),
     !,
@@ -3242,11 +3242,11 @@ to_atomic(Obj, Atomic) :- term_string(Obj, Atomic).
 add_error_location(error(_, file(Path, Line, -1, _CharNo)), Term0, Term) :-
     atom(Path), integer(Line),
     !,
-    Term = Term0.put(_{location:_{file:Path, line:Line}}).
+    Term = Term0.put(#{location: #{file:Path, line:Line}}).
 add_error_location(error(_, file(Path, Line, Ch, _CharNo)), Term0, Term) :-
     atom(Path), integer(Line), integer(Ch),
     !,
-    Term = Term0.put(_{location:_{file:Path, line:Line, ch:Ch}}).
+    Term = Term0.put(#{location: #{file:Path, line:Line, ch:Ch}}).
 add_error_location(_, Term, Term).
 
 

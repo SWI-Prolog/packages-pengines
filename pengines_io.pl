@@ -409,7 +409,7 @@ pengine_read_line_to_string(From, String) :-
     ->  true
     ;   Prompt = 'line> '
     ),
-    pengine_input(_{type: console, prompt:Prompt}, StringNL),
+    pengine_input(#{type: console, prompt:Prompt}, StringNL),
     string_concat(String, "\n", StringNL).
 pengine_read_line_to_string(From, String) :-
     read_line_to_string(From, String).
@@ -498,7 +498,7 @@ pengine_module(user).
 %     - message:Kind
 %       Indicate the _kind_ of the message (=error=, =warning=,
 %       etc.)
-%     - location:_{file:File, line:Line, ch:CharPos}
+%     - location: #{file:File, line:Line, ch:CharPos}
 %       If the message is related to a source location, indicate the
 %       file and line and, if available, the character location.
 
@@ -743,7 +743,7 @@ map_output(ID, message(Term, Kind, HTMLString, Src), JSON) :-
     pengines:add_error_details(Term, JSON0, JSON1),
     (   Src = File:Line,
         \+ JSON1.get(location) = _
-    ->  JSON = JSON1.put(_{location:_{file:File, line:Line}})
+    ->  JSON = JSON1.put(#{location: #{file:File, line:Line}})
     ;   JSON = JSON1
     ).
 map_output(ID, Term, json{event:output, id:ID, data:Data}) :-
@@ -862,7 +862,7 @@ stream_write(Stream, Out) :-
 stream_read(Stream, Data) :-
     (   pengine_io(_,_)
     ->  prompt(Prompt, Prompt),
-        pengine_input(_{type:console, prompt:Prompt}, Data)
+        pengine_input(#{type:console, prompt:Prompt}, Data)
     ;   current_prolog_flag(pengine_main_thread, TID),
         call_in_thread(TID, stream_read(Stream, Data))
     ).
