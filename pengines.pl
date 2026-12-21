@@ -272,6 +272,7 @@ pengine_create(M:Options0) :-
     translate_local_sources(Options0, Options, M),
     (   select_option(server(BaseURL), Options, RestOptions)
     ->  check_remote_access(BaseURL),
+        check_src_url_access(RestOptions),
         remote_pengine_create(BaseURL, RestOptions)
     ;   check_local_create(Options),
         local_pengine_create(Options)
@@ -319,11 +320,20 @@ check_local_create(Options) :-
     ->  permission_error(set, pengine_user, User)
     ;   true
     ),
+    check_src_url_access(Options).
+check_local_create(_).
+
+%!  check_src_url_access(+Options) is det.
+%
+%   The `src_url` option loads source from URL, which is a remote
+%   access and is subject to the same restrictions as creating a
+%   remote pengine.
+
+check_src_url_access(Options) :-
     (   option(src_url(URL), Options)
     ->  check_remote_access(URL)
     ;   true
     ).
-check_local_create(_).
 
 %!  translate_local_sources(+OptionsIn, -Options, +Module) is det.
 %
@@ -358,6 +368,7 @@ translate_local_sources([H|T0], S, [H|T], M) :-
 
 translate_local_source(src_predicates(PIs), Source, M) :-
     must_be(list, PIs),
+    check_unqualified_pis(PIs),
     with_output_to(string(Source),
                    maplist(list_in_module(M), PIs)).
 translate_local_source(src_list(Terms), Source, _) :-
@@ -369,6 +380,23 @@ translate_local_source(src_text(Source), Source, _).
 
 list_in_module(M, PI) :-
     listing(M:PI).
+
+%!  check_unqualified_pis(+PIs) is det.
+%
+%   Predicate indicators that a sandboxed pengine passes with
+%   `src_predicates` must not be module-qualified.  A qualified
+%   indicator would list predicates outside the calling module.
+
+check_unqualified_pis(PIs) :-
+    sandboxed_pengine(_),
+    !,
+    (   sub_term(Sub, PIs),
+        compound(Sub),
+        Sub = _:_
+    ->  permission_error(list, qualified_predicate, PIs)
+    ;   true
+    ).
+check_unqualified_pis(_).
 
 /**  pengine_send(+NameOrID, +Term) is det
 
@@ -686,7 +714,8 @@ for new queries.
 pengine_abort(Name) :-
     (   child(Name, Pengine)
     ->  true
-    ;   Pengine = Name
+    ;   Pengine = Name,
+        check_target(Pengine)
     ),
     (   pengine_remote(Pengine, Server)
     ->  remote_pengine_abort(Server, Pengine, [])
@@ -1005,8 +1034,9 @@ system:term_expansion((:- pengine_application(Application)), Expanded) :-
 /** pengine_property(?Pengine, ?Property) is nondet.
 
 True when Property is a property of   the  given Pengine. Enumerates all
-pengines  that  are  known  to  the   calling  Prolog  process.  Defined
-properties are:
+pengines  that  are  known  to  the   calling  Prolog  process.  If  the
+caller is a sandboxed pengine, only this pengine and the pengines it
+created are visible.  Defined properties are:
 
   * self(ID)
     Identifier of the pengine.  This is the same as the first argument,
@@ -1037,10 +1067,36 @@ properties are:
 
 
 pengine_property(Id, Prop) :-
+    sandboxed_pengine(Me),
+    !,
+    (   nonvar(Id)
+    ->  check_target(Id)
+    ;   sandbox_visible_pengine(Me, Id)
+    ),
+    pengine_property_(Id, Prop).
+pengine_property(Id, Prop) :-
+    pengine_property_(Id, Prop).
+
+%!  sandbox_visible_pengine(+Me, -Id) is nondet.
+%
+%   Enumerate the pengines a sandboxed pengine may inspect: itself and
+%   the pengines it created.  See check_target/1.
+
+sandbox_visible_pengine(Me, Me).
+sandbox_visible_pengine(_, Id) :-
+    child(_, Id).
+
+%!  pengine_property_(?Id, ?Prop) is nondet.
+%
+%   Unrestricted version of pengine_property/2 for internal use.  Must
+%   be used by everything that sandboxed_pengine/1 depends on to avoid
+%   infinite recursion.
+
+pengine_property_(Id, Prop) :-
     nonvar(Id), nonvar(Prop),
     pengine_property2(Prop, Id),
     !.
-pengine_property(Id, Prop) :-
+pengine_property_(Id, Prop) :-
     pengine_property2(Prop, Id).
 
 pengine_property2(self(Id), Id) :-
@@ -1544,7 +1600,7 @@ findnsols_no_empty(State, Template, Goal, List) =>
 
 destroy_or_continue(Event) :-
     arg(1, Event, ID),
-    (   pengine_property(ID, destroy(true))
+    (   pengine_property_(ID, destroy(true))
     ->  thread_self(Me),
         thread_detach(Me),
         pengine_reply(destroy(ID, Event))
@@ -1681,7 +1737,7 @@ prepare_goal(ID, Goal0, Module:Goal, Options) :-
 
 pengine_not_sandboxed(ID) :-
     pengine_user(ID, User),
-    pengine_property(ID, application(App)),
+    pengine_property_(ID, application(App)),
     not_sandboxed(User, App),
     !.
 
@@ -2948,7 +3004,7 @@ http_pengine_detach(Request) :-
                     [ id(ID, [])
                     ]),
     http_read_json_dict(Request, ClientData),
-    (   pengine_property(ID, application(Application)),
+    (   pengine_property_(ID, application(Application)),
         allowed(Request, Application),
         authenticate(Request, Application, _UserOptions)
     ->  broadcast(pengine(detach(ID))),
@@ -3035,8 +3091,8 @@ listed_pengine(Application, detached, State) :-
                     queued:Queued,
                     stats:Stats},
 
-    pengine_property(Id, application(Application)),
-    pengine_property(Id, detached(Time)),
+    pengine_property_(Id, application(Application)),
+    pengine_property_(Id, detached(Time)),
     pengine_queue(Id, Queue, _TimeLimit, _Now),
     message_queue_property(Queue, size(Queued)),
     (   pengine_thread(Id, Thread),
@@ -3482,6 +3538,7 @@ to_string(Atom, String) :-
 sandbox:safe_primitive(pengines:pengine_input(_, _)).
 sandbox:safe_primitive(pengines:pengine_output(_)).
 sandbox:safe_primitive(pengines:pengine_debug(_,_)).
+sandbox:safe_primitive(pengines:pengine_property(_,_)).
 
 
                  /*******************************
