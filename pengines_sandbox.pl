@@ -54,8 +54,9 @@ source using the `src_url` option) if  the  setting `allow_remote` of
 the pengine application is `true` (default  `false`). The hook
 pengines:allow_remote_server/2 can be used to restrict the servers that
 may be accessed. Sandboxed pengines can only address themselves and the
-pengines they created.  Options that are passed to http_open/3 are
-limited to options that do not access local resources such as files.
+pengines they created, and pengine_property/2 only reports those same
+pengines.  Options that are passed to http_open/3 are limited to
+options that do not access local resources such as files.
 */
 
                  /*******************************
@@ -76,12 +77,7 @@ limited to options that do not access local resources such as files.
 %           reconsider this.
 
 sandbox:safe_primitive(pengines:pengine_event(_, _)).
-sandbox:safe_primitive(pengines:pengine_send(_, _, Options)) :-
-    safe_options(Options, Calls),       % pengine_send/3 is not exported
-    (   Calls == []
-    ->  true
-    ;   permission_error(use, option, Options)
-    ).
+sandbox:safe_primitive(pengines:pengine_abort(_)).
 sandbox:safe_primitive(pengines:pengine_user(_)).
 sandbox:safe_primitive(system:'#file'(_,_)).
 
@@ -97,10 +93,18 @@ sandbox:safe_meta(pengines:pengine_rpc(_, _, Options), Calls) :-
     safe_options(Options, Calls).
 sandbox:safe_meta(pengines:pengine_ask(_, _, Options), Calls) :-
     safe_options(Options, Calls).
+sandbox:safe_meta(pengines:pengine_next(_, Options), Calls) :-
+    safe_options(Options, Calls).
+sandbox:safe_meta(pengines:pengine_stop(_, Options), Calls) :-
+    safe_options(Options, Calls).
+sandbox:safe_meta(pengines:pengine_respond(_, _, Options), Calls) :-
+    safe_options(Options, Calls).
 sandbox:safe_meta(pengines:pengine_destroy(_, Options), Calls) :-
     safe_options(Options, Calls).
 sandbox:safe_meta(pengines:pengine_pull_response(_, Options), Calls) :-
     safe_options(Options, Calls).
+sandbox:safe_meta(pengines:pengine_send(_, _, Options), Calls) :-
+    safe_options(Options, Calls).       % pengine_send/3 is not exported
 
 %!  safe_options(+Options, -Calls) is det.
 %

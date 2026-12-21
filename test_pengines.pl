@@ -300,7 +300,9 @@ test(noapp, error(existence_error(pengine_application, nopapp))) :-
 
 :- end_tests(application).
 
-:- begin_tests(pengine_sandbox).
+:- begin_tests(pengine_sandbox,
+               [ cleanup(destroy_test_pengines)
+               ]).
 
 :- use_module(library(sandbox)).
 :- use_module(library(pengines_io)).
@@ -318,6 +320,18 @@ test(src_predicates, error(permission_error(list, qualified_predicate, _))) :-
                          [src_predicates([lists:append/3])])).
 test(src_predicates, error(instantiation_error)) :-
     sbx_safe(pengine_create(_)).
+test(src_predicates, error(permission_error(list, qualified_predicate, _))) :-
+    pengine_create([src_predicates([lists:append/3])]).
+test(next) :-
+    sbx_safe(pengine_next(x, [])).
+test(next) :-
+    sbx_safe(pengine_next(x, [chunk(2)])).
+test(abort) :-
+    sbx_safe(pengine_abort(x)).
+test(stop) :-
+    sbx_safe(pengine_stop(x, [])).
+test(respond) :-
+    sbx_safe(pengine_respond(x, input, [])).
 test(remote_options) :-
     sbx_safe(pengine_rpc('https://example.org', true,
                          [ timeout(10),
@@ -348,6 +362,7 @@ test(listing, error(permission_error(list, qualified_predicate, _))) :-
 test(listing, error(permission_error(list, qualified_predicate, _))) :-
     pengines_io:pengine_listing([foo/1, lists:append/3]).
 test(foreign_pengine, Error = error(permission_error(access, pengine, A), _)) :-
+    destroy_test_pengines,
     pengine_create([id(A)]),
     call_cleanup(
         ( pengine_create([ id(B),
@@ -359,10 +374,72 @@ test(foreign_pengine, Error = error(permission_error(access, pengine, A), _)) :-
         ),
         pengine_destroy(A)).
 test(own_child, Answer == true) :-
+    destroy_test_pengines,
     pengine_create([ id(B),
                      ask(( pengine_create([id(C)]),
                            pengine_destroy(C),
                            Answer = true
+                         )),
+                     template(Answer)
+                   ]),
+    first_answer(B, Answer).
+test(foreign_abort, Error = error(permission_error(access, pengine, A), _)) :-
+    destroy_test_pengines,
+    pengine_create([id(A)]),
+    call_cleanup(
+        ( pengine_create([ id(B),
+                           ask(catch(pengine_abort(A), E, true)),
+                           template(E)
+                         ]),
+          first_answer(B, Error)
+        ),
+        pengine_destroy(A)).
+test(foreign_property,
+     Error = error(permission_error(access, pengine, A), _)) :-
+    destroy_test_pengines,
+    pengine_create([id(A)]),
+    call_cleanup(
+        ( pengine_create([ id(B),
+                           ask(catch(pengine_property(A, application(_)),
+                                     E, true)),
+                           template(E)
+                         ]),
+          first_answer(B, Error)
+        ),
+        pengine_destroy(A)).
+test(property_enum, Answer == true) :-
+    destroy_test_pengines,
+    pengine_create([id(A)]),
+    call_cleanup(
+        ( pengine_create([ id(B),
+                           ask(( pengine_self(Me),
+                                 findall(Id, pengine_property(Id, self(Id)), Ids),
+                                 sort(Ids, Sorted),
+                                 (   Sorted == [Me]
+                                 ->  Answer = true
+                                 ;   Answer = Ids
+                                 )
+                               )),
+                           template(Answer)
+                         ]),
+          first_answer(B, Answer)
+        ),
+        pengine_destroy(A)).
+test(sandbox_next, Answer == b) :-
+    destroy_test_pengines,
+    pengine_create([ id(B),
+                     ask(( pengine_create([ id(C),
+                                            src_text("p(a). p(b)."),
+                                            destroy(false)
+                                          ]),
+                           pengine_event(create(C, _), [listen(C), timeout(5)]),
+                           pengine_ask(C, p(X), [template(X)]),
+                           pengine_event(success(C, [a], _, _, true),
+                                         [listen(C), timeout(5)]),
+                           pengine_next(C, []),
+                           pengine_event(success(C, [Answer], _, _, _),
+                                         [listen(C), timeout(5)]),
+                           pengine_destroy(C)
                          )),
                      template(Answer)
                    ]),
@@ -386,6 +463,19 @@ event_answer(Success, Pengine, Answer) :-
     compound(Success),
     Success =.. [success, Pengine, [Answer|_]|_].
 event_answer(error(Pengine, Error), Pengine, Error).
+
+destroy_test_pengines :-
+    forall(pengines:child(_, Id),
+           catch(pengine_destroy(Id, [force(true)]), _, true)),
+    drain_pengine_events,
+    retractall(pengines:child(_, _)).
+
+drain_pengine_events :-
+    pengine_event(Event, [timeout(0)]),
+    Event \== timeout,
+    !,
+    drain_pengine_events.
+drain_pengine_events.
 
 :- end_tests(pengine_sandbox).
 

@@ -272,6 +272,7 @@ pengine_create(M:Options0) :-
     translate_local_sources(Options0, Options, M),
     (   select_option(server(BaseURL), Options, RestOptions)
     ->  check_remote_access(BaseURL),
+        check_src_url_access(RestOptions),
         remote_pengine_create(BaseURL, RestOptions)
     ;   check_local_create(Options),
         local_pengine_create(Options)
@@ -319,11 +320,20 @@ check_local_create(Options) :-
     ->  permission_error(set, pengine_user, User)
     ;   true
     ),
+    check_src_url_access(Options).
+check_local_create(_).
+
+%!  check_src_url_access(+Options) is det.
+%
+%   The `src_url` option loads source from URL, which is a remote
+%   access and is subject to the same restrictions as creating a
+%   remote pengine.
+
+check_src_url_access(Options) :-
     (   option(src_url(URL), Options)
     ->  check_remote_access(URL)
     ;   true
     ).
-check_local_create(_).
 
 %!  translate_local_sources(+OptionsIn, -Options, +Module) is det.
 %
@@ -358,6 +368,7 @@ translate_local_sources([H|T0], S, [H|T], M) :-
 
 translate_local_source(src_predicates(PIs), Source, M) :-
     must_be(list, PIs),
+    check_unqualified_pis(PIs),
     with_output_to(string(Source),
                    maplist(list_in_module(M), PIs)).
 translate_local_source(src_list(Terms), Source, _) :-
@@ -369,6 +380,20 @@ translate_local_source(src_text(Source), Source, _).
 
 list_in_module(M, PI) :-
     listing(M:PI).
+
+%!  check_unqualified_pis(+PIs) is det.
+%
+%   Predicate indicators used with `src_predicates` must not be
+%   module-qualified.  A qualified indicator would list predicates
+%   outside the calling module.
+
+check_unqualified_pis(PIs) :-
+    (   sub_term(Sub, PIs),
+        compound(Sub),
+        Sub = _:_
+    ->  permission_error(list, qualified_predicate, PIs)
+    ;   true
+    ).
 
 /**  pengine_send(+NameOrID, +Term) is det
 
@@ -686,7 +711,8 @@ for new queries.
 pengine_abort(Name) :-
     (   child(Name, Pengine)
     ->  true
-    ;   Pengine = Name
+    ;   Pengine = Name,
+        check_target(Pengine)
     ),
     (   pengine_remote(Pengine, Server)
     ->  remote_pengine_abort(Server, Pengine, [])
@@ -1037,10 +1063,36 @@ properties are:
 
 
 pengine_property(Id, Prop) :-
+    sandboxed_pengine(Me),
+    !,
+    sandbox_visible_pengine(Me, Id),
+    pengine_property_(Id, Prop).
+pengine_property(Id, Prop) :-
+    pengine_property_(Id, Prop).
+
+%!  sandbox_visible_pengine(+Me, ?Id) is nondet.
+%
+%   A sandboxed pengine may only inspect itself and the pengines it
+%   created.  Other pengines are not its business.
+
+sandbox_visible_pengine(Me, Id) :-
+    nonvar(Id),
+    !,
+    (   (   Id == Me
+        ;   child(_, Id)
+        )
+    ->  true
+    ;   permission_error(access, pengine, Id)
+    ).
+sandbox_visible_pengine(Me, Me).
+sandbox_visible_pengine(_, Id) :-
+    child(_, Id).
+
+pengine_property_(Id, Prop) :-
     nonvar(Id), nonvar(Prop),
     pengine_property2(Prop, Id),
     !.
-pengine_property(Id, Prop) :-
+pengine_property_(Id, Prop) :-
     pengine_property2(Prop, Id).
 
 pengine_property2(self(Id), Id) :-
@@ -3482,6 +3534,7 @@ to_string(Atom, String) :-
 sandbox:safe_primitive(pengines:pengine_input(_, _)).
 sandbox:safe_primitive(pengines:pengine_output(_)).
 sandbox:safe_primitive(pengines:pengine_debug(_,_)).
+sandbox:safe_primitive(pengines:pengine_property(_,_)).
 
 
                  /*******************************
