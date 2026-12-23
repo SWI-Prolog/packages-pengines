@@ -112,7 +112,7 @@ from Prolog or JavaScript.
 :- use_module(library(settings),[setting/2,setting/4]).
 :- use_module(library(http/http_json),
               [http_read_json_dict/2,reply_json_dict/1]).
-:- use_module(library(sandbox),[safe_goal/1]).
+:- use_module(library(sandbox),[safe_goal/1,safe_goal/2]).
 
 :- if(exists_source(library(uuid))).
 :- autoload(library(uuid), [uuid/2]).
@@ -1664,7 +1664,7 @@ more_solutions(Event, ID, Choice, State, Time) :-
 %!  ask(+Pengine, :Goal, +Options)
 %
 %   Migrate from state `2' to `3'.  This predicate validates that it
-%   is safe to call Goal using safe_goal/1 and then calls solve/3 to
+%   is safe to call Goal using safe_goal/2 and then calls solve/3 to
 %   prove the goal. It takes care of the chunk(N) option.
 
 ask(ID, Goal, Options) :-
@@ -1708,7 +1708,7 @@ prepare_goal(ID, Goal0, Module:Goal, Options) :-
         setting(App:safe_goal_limit, Limit),
         catch(call_with_time_limit(
                   Limit,
-                  safe_goal(Module:Goal)), E, true)
+                  safe_goal(Module:Goal, [module(Module)])), E, true)
     ->  (   var(E)
         ->  true
         ;   E = time_limit_exceeded
@@ -1723,7 +1723,7 @@ prepare_goal(ID, Goal0, Module:Goal, Options) :-
 %   Pre-preparation hook for running Goal0. The hook runs in the context
 %   of the pengine. Goal is the raw   goal  given to _ask_. The returned
 %   Goal1 is subject  to  goal   expansion  (expand_goal/2)  and sandbox
-%   validation (safe_goal/1) prior to  execution.   If  this goal fails,
+%   validation (safe_goal/2) prior to  execution.   If  this goal fails,
 %   Goal0 is used for further processing.
 %
 %   @arg Options provides the options as given to _ask_

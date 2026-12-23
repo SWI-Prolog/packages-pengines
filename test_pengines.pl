@@ -311,6 +311,23 @@ sbx_safe(G) :-
     psbx:use_module(library(pengines)),
     safe_goal(psbx:G).
 
+:- dynamic sbx_victim:secret/1.
+sbx_victim:secret(1).
+
+ask_once(Goal, Event) :-
+    pengine_create([ask(Goal)]),
+    pengine_event(create(_, Options), [timeout(10)]),
+    option(answer(Answer), Options),
+    (   Answer = destroy(_, Event0)
+    ->  Event = Event0
+    ;   Event = Answer
+    ).
+
+test(own_module, Event = success(_,_,_,_,_)) :-
+    ask_once(assertz(secret(2)), Event).
+test(other_module, [Event,Xs] = [error(_, error(permission_error(_,_,_),_)),[1]]) :-
+    ask_once(sbx_victim:assertz(secret(2)), Event),
+    findall(X, sbx_victim:secret(X), Xs).
 test(src_predicates) :-
     sbx_safe(pengine_create([src_predicates([foo/1])])).
 test(src_predicates, error(permission_error(list, qualified_predicate, _))) :-
